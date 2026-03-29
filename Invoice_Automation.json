@@ -1,0 +1,261 @@
+{
+  "name": "Faktury_Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [-544, -16],
+      "id": "30746dac-12e4-41a4-9fad-72bd7d09e3d6",
+      "name": "Telegram Trigger",
+      "webhookId": "YOUR_TELEGRAM_WEBHOOK_ID",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "26905de9-7a2e-40b4-83aa-c38a11ee59eb",
+              "leftValue": "={{$json.isValid}}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [-64, -16],
+      "id": "186fb911-b802-40f4-a19e-1c1f20774102",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "=Невірний формат даних.\n\nВведіть дані фактури — кожне значення з нового рядка:\n\nДата: дд.мм.рррр  \nКлієнт: назва + NIP  \nПослуга: назва послуги  \nБрутто: сума в zł  \nVAT: 23 / 8 / 0 / zw",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [128, 64],
+      "id": "d92cdb51-f2f9-4efc-a149-54e33ccec081",
+      "name": "Send a text message",
+      "webhookId": "YOUR_TELEGRAM_WEBHOOK_ID",
+      "credentials": {
+        "telegramApi": {
+          "id": "YOUR_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "faktury_n8n",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Лист1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=0"
+        },
+        "event": "rowAdded",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [-544, -224],
+      "id": "92ce4581-4bde-4526-a8b2-221b05e25902",
+      "name": "Google Sheets Trigger",
+      "credentials": {
+        "googleSheetsTriggerOAuth2Api": {
+          "id": "YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets Trigger OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [128, -208],
+      "id": "d46b1ca7-4555-4131-a6eb-db3626887e68",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "url": "https://YOUR_FAKTUROWNIA_SUBDOMAIN.fakturownia.pl/invoices.json?api_token=YOUR_FAKTUROWNIA_API_TOKEN&page=1&per_page=1",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [336, -80],
+      "id": "bf092dd6-2913-4b47-838d-545a0ec2c717",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "const invoice = $json;\n\nconst lastNumber = invoice.number || '1/2026';\n\nconst parts = lastNumber.split('/');\n\nlet numIndex = parts.length === 3 ? 1 : 0;\n\nlet currentNumber = parseInt(parts[numIndex], 10) || 0;\n\ncurrentNumber += 1;\n\nparts[numIndex] = currentNumber.toString();\n\nconst nextNumber = parts.join('/');\n\nreturn {\n  ...$json,\n  last_number: lastNumber,\n  next_number: nextNumber\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [528, -80],
+      "id": "c12f092d-2115-46f5-8009-dc9266adda36",
+      "name": "Code invoice number"
+    },
+    {
+      "parameters": {
+        "jsCode": "const vatRaw = ($json.vat || '').toString().toLowerCase();\n\nlet vatRate;\n\nif (vatRaw === '23') {\n  vatRate = '23%';\n} else if (vatRaw === '8') {\n  vatRate = '8%';\n} else if (vatRaw === '0') {\n  vatRate = '0%';\n} else {\n  vatRate = 'zw'; // все інше = без VAT\n}\n\nreturn {\n  ...$json,\n  vat_normalized: vatRate\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [928, -192],
+      "id": "963516f4-5401-45cf-806a-77c606bd838c",
+      "name": "Code VAT"
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawDate = $json.date || '';\n\n// дефолт (якщо взагалі щось піде не так)\nlet formattedDate = '2024-01-01';\n\n// якщо формат вже правильний (з Sheets)\nif (rawDate.includes('-')) {\n  formattedDate = rawDate;\n}\n\n// якщо формат з Telegram\nelse if (rawDate.includes('.')) {\n  const parts = rawDate.split('.');\n  if (parts.length === 3) {\n    const [dd, mm, yyyy] = parts;\n    formattedDate = `${yyyy}-${mm}-${dd}`;\n  }\n}\n\nreturn {\n  invoice: {\n    number: String($json.next_number || ''),\n\n    sell_date: formattedDate,\n    issue_date: formattedDate,\n    payment_to: formattedDate,\n\n    buyer_name: String($json.client || 'Client'),\n\n    positions: [\n      {\n        name: String($json.service || 'Service'),\n        tax: String($json.vat_normalized || 'zw'),\n        total_price_gross: Number($json.gross || 1),\n        quantity: 1\n      }\n    ]\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1104, -192],
+      "id": "e6769f9d-6404-421f-8af7-b20423783d0a",
+      "name": "Code PAYLOAD"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [736, -192],
+      "id": "7f40488d-48a5-4c7b-9407-549e99782126",
+      "name": "Merge1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://YOUR_FAKTUROWNIA_SUBDOMAIN.fakturownia.pl/invoices.json?api_token=YOUR_FAKTUROWNIA_API_TOKEN",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{$json}}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [1296, -192],
+      "id": "b3b0fd84-eaf1-47cb-b394-fa1981d1ac4d",
+      "name": "HTTP Request1"
+    },
+    {
+      "parameters": {
+        "jsCode": "return {\n  source: 'sheets',\n\n  date:    $json.date,\n  client:  $json.client,\n  service: $json.service,\n  gross: Number($json.gross),\n  vat: String($json.vat || '').toLowerCase(),\n  row_id:  $json.rowNumber,\n\n  isValid: true\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-304, -224],
+      "id": "4640dd96-66ad-4c7f-8623-831006dd6a81",
+      "name": "Code normalize data"
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $json.message.text || '';\nconst lines = text.split('\\n').map(l => l.trim()).filter(l => l);\n\n// очікуємо рівно 5 рядків\nconst [date, client, service, grossRaw, vatRaw] = lines;\n\nconst gross = parseFloat((grossRaw || '').replace(/[^\\d.,]/g, '').replace(',', '.'));\n\nconst isValidDate = /^\\d{2}\\.\\d{2}\\.\\d{4}$/.test(date);\n\nconst data = {\n  source: 'tg',\n  chat_id: $json.message.chat.id,\n\n  date: date || '',\n  client: client || '',\n  service: service || '',\n  gross: gross || 0,\n  vat: (vatRaw || '').toLowerCase(),\n};\n\ndata.isValid =\n  lines.length === 5 &&\n  data.client.length > 3 &&\n  data.service.length > 3 &&\n  data.gross > 0 &&\n  isValidDate &&\n  data.vat.length > 0;\n\nreturn data;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-304, -16],
+      "id": "8d7c48a3-93f9-48c5-8be2-998ec3a11d2a",
+      "name": "Code normalize data1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [[{ "node": "Code normalize data1", "type": "main", "index": 0 }]]
+    },
+    "If": {
+      "main": [
+        [{ "node": "Merge", "type": "main", "index": 1 }],
+        [{ "node": "Send a text message", "type": "main", "index": 0 }]
+      ]
+    },
+    "Google Sheets Trigger": {
+      "main": [[{ "node": "Code normalize data", "type": "main", "index": 0 }]]
+    },
+    "Send a text message": { "main": [[]] },
+    "Merge": {
+      "main": [[
+        { "node": "HTTP Request", "type": "main", "index": 0 },
+        { "node": "Merge1", "type": "main", "index": 0 }
+      ]]
+    },
+    "HTTP Request": {
+      "main": [[{ "node": "Code invoice number", "type": "main", "index": 0 }]]
+    },
+    "Code invoice number": {
+      "main": [[{ "node": "Merge1", "type": "main", "index": 1 }]]
+    },
+    "Code VAT": {
+      "main": [[{ "node": "Code PAYLOAD", "type": "main", "index": 0 }]]
+    },
+    "Merge1": {
+      "main": [[{ "node": "Code VAT", "type": "main", "index": 0 }]]
+    },
+    "Code PAYLOAD": {
+      "main": [[{ "node": "HTTP Request1", "type": "main", "index": 0 }]]
+    },
+    "Code normalize data": {
+      "main": [[{ "node": "Merge", "type": "main", "index": 0 }]]
+    },
+    "Code normalize data1": {
+      "main": [[{ "node": "If", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "778512eb-57ed-4f9f-a9a2-e02fce454e37",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}
